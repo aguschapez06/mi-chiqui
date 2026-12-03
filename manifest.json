@@ -1,7 +1,8 @@
 {
+  "id": "./?invite=6FC139A1",
   "name": "Mi Chiqui",
   "short_name": "Mi Chiqui",
-  "start_url": "./",
+  "start_url": "./?invite=6FC139A1",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F9EEF2",
