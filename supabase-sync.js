@@ -18,7 +18,7 @@
       #mc-cloud-card button.mc-secondary{background:#f2dce5;color:#78475c}
       #mc-cloud-status{font-size:12px;min-height:20px;margin-top:12px;color:#9b5573}
       #mc-cloud-gate[hidden]{display:none}
-      #mc-cloud-share-wrap{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px auto 0}
+      #mc-cloud-share-wrap{position:fixed;z-index:9998;left:0;right:0;bottom:18px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:0 auto;padding:0 12px;box-sizing:border-box}
       #mc-cloud-share-wrap button{border:0;border-radius:999px;background:#c77f9d;color:#fff;padding:11px 17px;box-shadow:0 5px 18px #68435420;font:500 12px Montserrat,Arial;cursor:pointer}
       #mc-cloud-share-wrap button.mc-copy{background:#f2dce5;color:#78475c}
       #mc-cloud-qr-overlay{position:fixed;inset:0;z-index:100000;background:#68435499;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
@@ -85,8 +85,7 @@
     const wrap = document.createElement("div");
     wrap.id = "mc-cloud-share-wrap";
     wrap.innerHTML = '<button id="mc-cloud-show-qr" type="button">Mostrar código QR</button><button id="mc-cloud-copy-link" class="mc-copy" type="button">Copiar enlace</button>';
-    document.getElementById("nextButton")?.insertAdjacentElement("afterend", wrap);
-    if (!wrap.parentNode) document.body.appendChild(wrap);
+    document.body.appendChild(wrap);
     document.getElementById("mc-cloud-show-qr").addEventListener("click", function () {
       showQr(window.miChiquiInviteUrl);
     });
