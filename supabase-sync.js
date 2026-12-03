@@ -1,4 +1,4 @@
-/* Mi Chiqui · invitacion privada por enlace */
+/* Mi Chiqui · acceso compartido por enlace y QR */
 (function () {
   const SUPABASE_URL = "https://efhpksvvciikgemmdphs.supabase.co";
   const SUPABASE_KEY = "sb_publishable_EiYPHhXJR-0oCCnnS60u4w_8yA1vx4x";
@@ -18,7 +18,16 @@
       #mc-cloud-card button.mc-secondary{background:#f2dce5;color:#78475c}
       #mc-cloud-status{font-size:12px;min-height:20px;margin-top:12px;color:#9b5573}
       #mc-cloud-gate[hidden]{display:none}
-      #mc-cloud-share{position:static;display:block;width:auto;margin:12px auto 0;border:0;border-radius:999px;background:#c77f9d;color:#fff;padding:11px 17px;box-shadow:0 5px 18px #68435420;font:500 12px Montserrat,Arial;cursor:pointer}
+      #mc-cloud-share-wrap{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px auto 0}
+      #mc-cloud-share-wrap button{border:0;border-radius:999px;background:#c77f9d;color:#fff;padding:11px 17px;box-shadow:0 5px 18px #68435420;font:500 12px Montserrat,Arial;cursor:pointer}
+      #mc-cloud-share-wrap button.mc-copy{background:#f2dce5;color:#78475c}
+      #mc-cloud-qr-overlay{position:fixed;inset:0;z-index:100000;background:#68435499;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+      #mc-cloud-qr-card{width:min(100%,340px);background:#fffafc;border:1px solid #ebcad8;border-radius:24px;padding:24px;box-sizing:border-box;text-align:center;color:#684354;font-family:Montserrat,Arial,sans-serif}
+      #mc-cloud-qr-card h2{font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;font-weight:500;margin:0 0 8px}
+      #mc-cloud-qr{display:flex;justify-content:center;align-items:center;background:white;padding:12px;border-radius:14px;margin:18px auto;min-height:220px}
+      #mc-cloud-qr img,#mc-cloud-qr canvas{max-width:100%;height:auto}
+      #mc-cloud-qr-card p{font-size:12px;line-height:1.6}
+      #mc-cloud-qr-card button{width:100%;border:0;border-radius:15px;background:#c77f9d;color:white;padding:13px;font:500 13px Montserrat,Arial;cursor:pointer;margin-top:10px}
     `;
     document.head.appendChild(style);
   }
@@ -48,28 +57,47 @@
     document.dispatchEvent(new CustomEvent("miChiquiCloudReady"));
   }
 
+  function showQr(url) {
+    const old = document.getElementById("mc-cloud-qr-overlay");
+    if (old) old.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "mc-cloud-qr-overlay";
+    overlay.innerHTML = '<div id="mc-cloud-qr-card"><h2>Nuestro espacio</h2><p>Escaneá este código con la cámara del celular para abrir la invitación.</p><div id="mc-cloud-qr"></div><button id="mc-cloud-qr-close" type="button">Cerrar</button></div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", function (event) {
+      if (event.target === overlay || event.target.id === "mc-cloud-qr-close") overlay.remove();
+    });
+    const target = document.getElementById("mc-cloud-qr");
+    if (window.QRCode) {
+      new window.QRCode(target, { text: url, width: 220, height: 220, colorDark: "#684354", colorLight: "#ffffff", correctLevel: window.QRCode.CorrectLevel.M });
+    } else {
+      target.textContent = "No se pudo cargar el generador del QR. Usá la opción de copiar enlace.";
+    }
+  }
+
   function addShareButton(code) {
     if (!code) return;
     const inviteUrl = new URL(window.location.href);
     inviteUrl.searchParams.set("invite", code);
     inviteUrl.hash = "";
     window.miChiquiInviteUrl = inviteUrl.toString();
-    if (document.getElementById("mc-cloud-share")) return;
-    const button = document.createElement("button");
-    button.id = "mc-cloud-share";
-    button.type = "button";
-    button.textContent = "Copiar invitación";
-    button.addEventListener("click", async function () {
+    if (document.getElementById("mc-cloud-share-wrap")) return;
+    const wrap = document.createElement("div");
+    wrap.id = "mc-cloud-share-wrap";
+    wrap.innerHTML = '<button id="mc-cloud-show-qr" type="button">Mostrar código QR</button><button id="mc-cloud-copy-link" class="mc-copy" type="button">Copiar enlace</button>';
+    document.getElementById("nextButton")?.insertAdjacentElement("afterend", wrap);
+    if (!wrap.parentNode) document.body.appendChild(wrap);
+    document.getElementById("mc-cloud-show-qr").addEventListener("click", function () {
+      showQr(window.miChiquiInviteUrl);
+    });
+    document.getElementById("mc-cloud-copy-link").addEventListener("click", async function () {
       try {
         await navigator.clipboard.writeText(window.miChiquiInviteUrl);
+        this.textContent = "Enlace copiado";
       } catch (error) {
-        window.prompt("Copiá este enlace para Chiqui:", window.miChiquiInviteUrl);
+        window.prompt("Copiá este enlace para compartirlo:", window.miChiquiInviteUrl);
       }
-      button.remove();
     });
-    const nextButton = document.getElementById("nextButton");
-    if (nextButton && nextButton.parentNode) nextButton.insertAdjacentElement("afterend", button);
-    else document.body.appendChild(button);
   }
 
   async function loadInviteButton() {
@@ -130,11 +158,12 @@
         const cleanUrl = window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash;
         window.history.replaceState({}, "", cleanUrl);
         enterSpace(joined.data);
+        loadInviteButton();
         return;
       }
 
       status("Para entrar, abrí el enlace de invitación que te compartieron.");
-      document.getElementById("mc-cloud-actions").innerHTML = '<p>Necesitás abrir el enlace privado de invitación para entrar a nuestro espacio.</p>';
+      document.getElementById("mc-cloud-actions").innerHTML = '<p>Necesitás abrir el enlace o escanear el código QR de invitación para entrar a nuestro espacio.</p>';
     } catch (error) {
       console.error("Mi Chiqui conexion:", error);
       status(error.message || "No pudimos conectar. Actualiza la pagina e intenta de nuevo.");
