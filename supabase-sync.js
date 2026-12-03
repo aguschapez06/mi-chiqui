@@ -201,7 +201,8 @@
     window.miChiquiSpaceId = spaceId;
     const gate = document.getElementById("mc-cloud-gate");
     if (gate) gate.hidden = true;
-    setupSharedData(spaceId);\n    document.dispatchEvent(new CustomEvent("miChiquiCloudReady"));
+    setupSharedData(spaceId);
+    document.dispatchEvent(new CustomEvent("miChiquiCloudReady"));
   }
 
   function showQr(url) {
