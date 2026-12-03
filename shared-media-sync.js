@@ -14,17 +14,37 @@
       "mc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
   }
 
-  function openDB(name) {
+  function openDB(config) {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open(name);
-      req.onsuccess = () => resolve(req.result);
+      const req = indexedDB.open(config.db);
       req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (db.objectStoreNames.contains(config.store)) {
+          resolve(db);
+          return;
+        }
+        const nextVersion = db.version + 1;
+        db.close();
+        const upgrade = indexedDB.open(config.db, nextVersion);
+        upgrade.onupgradeneeded = () => {
+          const upgradedDb = upgrade.result;
+          if (!upgradedDb.objectStoreNames.contains(config.store)) {
+            upgradedDb.createObjectStore(config.store, {
+              keyPath: "id",
+              autoIncrement: config.db === "MiChiquiParaVos"
+            });
+          }
+        };
+        upgrade.onsuccess = () => resolve(upgrade.result);
+        upgrade.onerror = () => reject(upgrade.error);
+      };
     });
   }
 
   async function allRecords(config) {
     try {
-      const db = await openDB(config.db);
+      const db = await openDB(config);
       if (!db.objectStoreNames.contains(config.store)) return [];
       return await new Promise((resolve, reject) => {
         const req = db.transaction(config.store, "readonly").objectStore(config.store).getAll();
@@ -35,7 +55,7 @@
   }
 
   async function putRecord(config, record) {
-    const db = await openDB(config.db);
+    const db = await openDB(config);
     return new Promise((resolve, reject) => {
       const tx = db.transaction(config.store, "readwrite");
       tx.objectStore(config.store).put(record);
@@ -45,7 +65,7 @@
   }
 
   async function removeLocal(config, recordUid) {
-    const db = await openDB(config.db);
+    const db = await openDB(config);
     const records = await allRecords(config);
     const found = records.find(item => item._mcUid === recordUid);
     if (!found) return;
@@ -155,7 +175,7 @@
         req.addEventListener("success", () => {
           const key = req.result;
           Promise.resolve().then(async () => {
-            const db = await openDB(config.db);
+            const db = await openDB(config);
             const get = db.transaction(config.store, "readonly").objectStore(config.store).get(key);
             get.onsuccess = () => { if (get.result) publishRecord(config, get.result); };
           }).catch(error => console.error(error));
