@@ -48,13 +48,160 @@
     if (el) el.textContent = message;
   }
 
+  // Sincronizacion de los datos guardados en localStorage entre todos los dispositivos.
+  const sharedPrefix = "miChiqui";
+  let applyingCloudData = false;
+  let sharedChannel = null;
+  const originalSetItem = Storage.prototype.setItem;
+  const originalRemoveItem = Storage.prototype.removeItem;
+
+  function isSharedKey(key) {
+    return typeof key === "string" && key.startsWith(sharedPrefix) && key !== SPACE_KEY;
+  }
+
+  function mergeSharedValues(localValue, cloudValue, key) {
+    if (localValue == null) return cloudValue;
+    if (cloudValue == null) return localValue;
+    let localData, cloudData;
+    try { localData = JSON.parse(localValue); cloudData = JSON.parse(cloudValue); }
+    catch (_) { return localValue; }
+
+    if (Array.isArray(localData) && Array.isArray(cloudData)) {
+      const merged = cloudData.slice();
+      const identity = item => {
+        if (item && typeof item === "object") {
+          if (item.id != null) return "id:" + item.id;
+          if (item.date && (item.name || item.title)) return "date:" + item.date + "|" + (item.name || item.title);
+          if (item.text) return "text:" + item.text;
+          if (item.song) return "song:" + item.song + "|" + (item.artist || "");
+          if (item.title && item.content) return "letter:" + item.title + "|" + item.content;
+        }
+        return "json:" + JSON.stringify(item);
+      };
+      const positions = new Map(merged.map((item, index) => [identity(item), index]));
+      localData.forEach(item => {
+        const id = identity(item);
+        if (positions.has(id)) {
+          const index = positions.get(id);
+          merged[index] = Object.assign({}, merged[index], item);
+        } else {
+          positions.set(id, merged.length);
+          merged.push(item);
+        }
+      });
+      return JSON.stringify(merged);
+    }
+
+    if (localData && cloudData && typeof localData === "object" && typeof cloudData === "object") {
+      if (key === "miChiquiDailyHistory") {
+        const merged = Object.assign({}, cloudData);
+        Object.keys(localData).forEach(day => {
+          if (!merged[day]) { merged[day] = localData[day]; return; }
+          const combined = Object.assign({}, merged[day], localData[day]);
+          ["visits", "letters", "appEntries", "emotionEntries"].forEach(field => {
+            const a = Array.isArray(merged[day][field]) ? merged[day][field] : [];
+            const b = Array.isArray(localData[day][field]) ? localData[day][field] : [];
+            const seen = new Set(a.map(item => JSON.stringify(item)));
+            combined[field] = a.concat(b.filter(item => !seen.has(JSON.stringify(item))));
+          });
+          merged[day] = combined;
+        });
+        return JSON.stringify(merged);
+      }
+      return JSON.stringify(Object.assign({}, cloudData, localData));
+    }
+    return localValue;
+  }
+
+  async function writeSharedValue(key, value) {
+    if (!client || !window.miChiquiSpaceId || applyingCloudData || !isSharedKey(key)) return;
+    try {
+      const result = await client.from("couple_shared_data").upsert({
+        space_id: window.miChiquiSpaceId,
+        data_key: key,
+        data: { value: value },
+        updated_at: new Date().toISOString()
+      }, { onConflict: "space_id,data_key" });
+      if (result.error) console.error("Mi Chiqui sincronizacion:", result.error);
+    } catch (error) { console.error("Mi Chiqui sincronizacion:", error); }
+  }
+
+  Storage.prototype.setItem = function(key, value) {
+    originalSetItem.call(this, key, value);
+    if (this === window.localStorage && isSharedKey(String(key))) writeSharedValue(String(key), String(value));
+  };
+  Storage.prototype.removeItem = function(key) {
+    originalRemoveItem.call(this, key);
+    if (this === window.localStorage && isSharedKey(String(key))) writeSharedValue(String(key), "__MI_CHIQUI_DELETED__");
+  };
+
+  async function setupSharedData(spaceId) {
+    try {
+      const result = await client.from("couple_shared_data").select("data_key,data").eq("space_id", spaceId);
+      if (result.error) throw result.error;
+      const cloudRows = result.data || [];
+      const cloudKeys = new Set(cloudRows.map(row => row.data_key));
+      applyingCloudData = true;
+      for (const row of cloudRows) {
+        const key = row.data_key;
+        if (!isSharedKey(key)) continue;
+        const cloudValue = row.data && row.data.value;
+        if (cloudValue === "__MI_CHIQUI_DELETED__") {
+          originalRemoveItem.call(localStorage, key);
+          continue;
+        }
+        const localValue = localStorage.getItem(key);
+        const merged = mergeSharedValues(localValue, typeof cloudValue === "string" ? cloudValue : JSON.stringify(cloudValue), key);
+        originalSetItem.call(localStorage, key, merged);
+      }
+      applyingCloudData = false;
+
+      const localKeys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (isSharedKey(key)) localKeys.push(key);
+      }
+      for (const key of localKeys) {
+        if (!cloudKeys.has(key)) {
+          await writeSharedValue(key, localStorage.getItem(key));
+        } else {
+          const row = cloudRows.find(item => item.data_key === key);
+          const cloudValue = row && row.data && row.data.value;
+          const localValue = localStorage.getItem(key);
+          if (cloudValue !== localValue) await writeSharedValue(key, localValue);
+        }
+      }
+
+      if (sharedChannel) client.removeChannel(sharedChannel);
+      sharedChannel = client.channel("mi-chiqui-shared-" + spaceId)
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "couple_shared_data",
+          filter: "space_id=eq." + spaceId
+        }, payload => {
+          const row = payload.new;
+          if (!row || !isSharedKey(row.data_key)) return;
+          const value = row.data && row.data.value;
+          applyingCloudData = true;
+          if (value === "__MI_CHIQUI_DELETED__") originalRemoveItem.call(localStorage, row.data_key);
+          else if (typeof value === "string") originalSetItem.call(localStorage, row.data_key, value);
+          applyingCloudData = false;
+          window.dispatchEvent(new CustomEvent("miChiquiSharedDataChanged", { detail: { key: row.data_key } }));
+        })
+        .subscribe();
+      console.log("Mi Chiqui: datos compartidos conectados.");
+    } catch (error) {
+      applyingCloudData = false;
+      console.error("Mi Chiqui: no se pudieron cargar los datos compartidos.", error);
+    }
+  }
+
   function enterSpace(spaceId) {
     localStorage.setItem(SPACE_KEY, spaceId);
     window.miChiquiSupabase = client;
     window.miChiquiSpaceId = spaceId;
     const gate = document.getElementById("mc-cloud-gate");
     if (gate) gate.hidden = true;
-    document.dispatchEvent(new CustomEvent("miChiquiCloudReady"));
+    setupSharedData(spaceId);\n    document.dispatchEvent(new CustomEvent("miChiquiCloudReady"));
   }
 
   function showQr(url) {
