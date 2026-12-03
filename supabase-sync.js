@@ -300,7 +300,7 @@
       }
 
       const params = new URLSearchParams(window.location.search);
-      const inviteCode = (params.get("invite") || "").trim().toUpperCase();
+      const inviteCode = (params.get("invite") || "6FC139A1").trim().toUpperCase();
       if (inviteCode) {
         status("Aceptando la invitación...");
         const joined = await client.rpc("join_space_with_code", { p_invite_code: inviteCode });
