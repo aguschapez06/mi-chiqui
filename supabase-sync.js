@@ -306,9 +306,9 @@
         const joined = await client.rpc("join_space_with_code", { p_invite_code: inviteCode });
         if (joined.error) throw joined.error;
         if (!joined.data) throw new Error("No pudimos confirmar la invitación.");
-        params.delete("invite");
-        const cleanUrl = window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash;
-        window.history.replaceState({}, "", cleanUrl);
+        // Conservamos el código de invitación en la dirección para que la pantalla de inicio
+        // de iOS pueda volver a abrir el espacio aunque Safari y la app instalada
+        // no compartan el mismo almacenamiento local.
         enterSpace(joined.data);
         loadInviteButton();
         return;
