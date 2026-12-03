@@ -250,7 +250,7 @@ showSection = function(item) {
   const message = document.createElement("p"); message.className = "home-note"; message.textContent = "Estamos preparando este espacio con mucho amor ♡"; home.appendChild(message);
   const back = document.createElement("button"); back.textContent = "Volver"; back.addEventListener("click", showHome); home.appendChild(back);
 };
-function openamemoryDB() { return new Promise((resolve,reject) => { const request = indexedDB.open("MiChiquiMemories",1); request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains("memories")) db.createObjectStore("memories",{keyPath:"id"}); }; request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }); }
+function openamemoryDB() { return new Promise((resolve,reject) => { const request = indexedDB.open("MiChiquiMemories"); request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains("memories")) db.createObjectStore("memories",{keyPath:"id"}); }; request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }); }
 async function showMemories() {
   const home = document.getElementById("home"); home.innerHTML = "";
   const title = document.createElement("h1"); title.textContent = "Nuestros recuerdos ♡"; home.appendChild(title);
