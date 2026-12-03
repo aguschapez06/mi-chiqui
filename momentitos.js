@@ -29,7 +29,7 @@
 
   function openDB() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
+      const request = indexedDB.open(DB_NAME);
 
       request.onupgradeneeded = () => {
         const db = request.result;
